@@ -1,7 +1,7 @@
 {
   "name": "tavao-old-games",
   "productName": "Tavão Old Games",
-  "version": "1.0.0",
-  "description": "Fliperama retrô: Cobrinha, Patrulha Estelar, Blocos, Corrida, Rio Rasante e Dino Pulo.",
+  "version": "1.1.0",
+  "description": "Fliperama retrô: Cobrinha, Patrulha Estelar, Blocos, Corrida, Rio Rasante, Dino Pulo, Caixotes, Tavinho e Tatu Turbo.",
   "main": "main.js"
 }

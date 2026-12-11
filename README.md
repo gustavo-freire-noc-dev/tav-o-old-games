@@ -1,13 +1,18 @@
 # Tavão Old Games
 
-Fliperama retrô com tela LCD (120×72) e abertura animada. Seis jogos, todos com nomes e desenhos próprios:
+Fliperama retrô com tela LCD (120×72) e abertura animada. Nove jogos, todos com nomes e desenhos próprios:
 
-- **Cobrinha**
+- **Cobrinha**: no Difícil aparecem pedras pelo caminho
 - **Patrulha Estelar**: nave
 - **Blocos**: peças que caem
 - **Corrida**
 - **Rio Rasante**: avião sobre o rio
 - **Dino Pulo**
+- **Caixotes**: o guindaste solta caixas; empurre, complete linhas e não seja esmagado
+- **Tavinho**: plataforma; pule nos besouros, bata nos blocos de moeda e chegue à bandeira
+- **Tatu Turbo**: corrida veloz com rampas e molas; vire bola para derrubar os inimigos
+
+**Dificuldade:** no menu, use `+`/`−` (ou `X`) para escolher Fácil, Normal ou Difícil. Ela vale para todos os jogos e muda vidas, velocidade e quantidade de inimigos. Cada dificuldade tem o próprio recorde.
 
 Joga-se só pelo teclado. Os recordes ficam salvos no próprio navegador/aplicativo.
 

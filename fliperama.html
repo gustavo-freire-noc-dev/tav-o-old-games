@@ -71,7 +71,7 @@
     M:'101111111101101',N:'110101101101101',O:'010101101101010',P:'110101110100100',Q:'010101101110011',R:'110101110101101',
     S:'011100010001110',T:'111010010010010',U:'101101101101111',V:'101101101101010',W:'101101111111101',X:'101101010101101',
     Y:'101101010010010',Z:'111001010100111',' ':'000000000000000',':':'000010000010000','!':'010010010000010',
-    '-':'000000111000000','+':'000010111010000','/':'001001010100100','.':'000000000000010','>':'100010001010100',
+    '-':'000000111000000','+':'000010111010000','/':'001001010100100','.':'000000000000010','>':'100010001010100','<':'001010100010001',
   };
   function texto(t, x, y, esc = 1, v = 1) {
     for (const ch of String(t).toUpperCase()) {
@@ -107,6 +107,13 @@
   const teclas = new Set();   // ações seguradas agora
   let tick = 0;
 
+  // Dificuldade (escolhida no menu, vale para todos os jogos): 0 fácil, 1 normal, 2 difícil
+  const DIFS = ['FACIL', 'NORMAL', 'DIFICIL'];
+  let dif = Math.max(0, Math.min(2, +ler('fl-dif', 1) || 0));
+  const D3 = (facil, normal, dificil) => [facil, normal, dificil][dif];
+  // Recorde separado por dificuldade (o Normal mantém as chaves antigas)
+  const rk = (k) => (dif === 1 ? k : `${k}-${dif ? 'd' : 'f'}`);
+
   // =====================================================================
   //  Jogo 1: Cobrinha
   // =====================================================================
@@ -114,10 +121,11 @@
     const COLS = 29, ROWS = 15, OX = 2, OY = 10;
     const INTERV = [0, 9, 8, 7, 6, 5, 4, 3, 3, 2];
     const cfg = { vel: +ler('fl-cobra-vel', 5), paredes: ler('fl-cobra-paredes', '1') === '1' };
-    const chaveRec = () => 'fl-cobra-rec-' + (cfg.paredes ? 'p' : 'l');
+    const chaveRec = () => rk('fl-cobra-rec-' + (cfg.paredes ? 'p' : 'l'));
+    const PEDRA = ['101', '010', '101'];
     const recorde = () => +ler(chaveRec(), 0);
     let g = null, fase = 'pronto', cont = 0, piscar = 0;
-    const ocupadas = () => { const s = new Set(g.cobra.map((p) => p.x + ',' + p.y)); if (g.comida) s.add(g.comida.x + ',' + g.comida.y); if (g.bonus) { s.add(g.bonus.x + ',' + g.bonus.y); s.add(g.bonus.x + 1 + ',' + g.bonus.y); } return s; };
+    const ocupadas = () => { const s = new Set(g.cobra.map((p) => p.x + ',' + p.y)); for (const p of g.pedras) s.add(p.x + ',' + p.y); if (g.comida) s.add(g.comida.x + ',' + g.comida.y); if (g.bonus) { s.add(g.bonus.x + ',' + g.bonus.y); s.add(g.bonus.x + 1 + ',' + g.bonus.y); } return s; };
     function sortear(largura) {
       const oc = ocupadas(), op = [];
       for (let y = 0; y < ROWS; y++) for (let x = 0; x <= COLS - largura; x++) {
@@ -128,7 +136,7 @@
     }
     function novo() {
       const y = 7;
-      g = { cobra: [{ x: 8, y }, { x: 7, y }, { x: 6, y }, { x: 5, y }], dir: { x: 1, y: 0 }, fila: [], comida: null, bonus: null, comidas: 0, pontos: 0, crescer: 0 };
+      g = { cobra: [{ x: 8, y }, { x: 7, y }, { x: 6, y }, { x: 5, y }], dir: { x: 1, y: 0 }, fila: [], comida: null, bonus: null, comidas: 0, pontos: 0, crescer: 0, pedras: [] };
       g.comida = sortear(1); fase = 'jogando'; cont = 0; bip(660, 0.08);
     }
     function morrer() {
@@ -146,12 +154,16 @@
       }
       const cauda = g.crescer > 0 ? null : g.cobra[g.cobra.length - 1];
       if (g.cobra.some((p) => p.x === n.x && p.y === n.y && p !== cauda)) return morrer();
+      if (g.pedras.some((p) => p.x === n.x && p.y === n.y)) return morrer();
       g.cobra.unshift(n);
       if (g.crescer > 0) g.crescer--; else g.cobra.pop();
       if (g.comida && n.x === g.comida.x && n.y === g.comida.y) {
         g.pontos += cfg.vel; g.comidas++; g.crescer++; bip(880);
         g.comida = sortear(1);
-        if (g.comidas % 5 === 0 && !g.bonus) { const b = sortear(2); if (b) g.bonus = { ...b, resta: 20 }; }
+        if (g.comidas % 5 === 0 && !g.bonus) { const b = sortear(2); if (b) g.bonus = { ...b, resta: D3(30, 20, 15) }; }
+        if (dif === 2 && g.comidas % 4 === 0 && g.pedras.length < 12) { // difícil: aparecem pedras (nunca na frente da cabeça)
+          for (let k = 0; k < 10; k++) { const p = sortear(1); if (p && Math.abs(p.x - n.x) + Math.abs(p.y - n.y) > 4) { g.pedras.push(p); break; } }
+        }
         if (!g.comida) return morrer();
       }
       if (g.bonus) {
@@ -185,6 +197,7 @@
       }
       const cel = (c) => [OX + c.x * 4, OY + c.y * 4];
       if (g.comida) { const [x, y] = cel(g.comida); sprite(['010', '101', '010'], x, y); }
+      for (const p of g.pedras) { const [x, y] = cel(p); sprite(PEDRA, x, y); }
       if (g.bonus) { const [x, y] = cel(g.bonus); sprite(['0110110', '1111111', '0101010'], x, y); }
       const ver = fase !== 'fim' || piscar > 36 || Math.floor(piscar / 6) % 2 === 0;
       if (ver) g.cobra.forEach((p, i) => {
@@ -205,7 +218,7 @@
       ajuda: [['↑ ↓ ← →', 'mover'], ['Enter', 'começar / pausar'], ['+ −', 'velocidade'], ['X', 'paredes'], ['Esc', 'menu']],
       abrir() { fase = 'pronto'; g = null; },
       sair() { if (fase === 'jogando') fase = 'pausa'; },
-      passo() { if (fase === 'fim') piscar++; if (fase === 'jogando' && ++cont >= INTERV[cfg.vel]) { cont = 0; mover(); } },
+      passo() { if (fase === 'fim') piscar++; if (fase === 'jogando' && ++cont >= Math.max(2, INTERV[cfg.vel] + D3(2, 0, -1))) { cont = 0; mover(); } },
       desenhar,
       tecla(a) {
         if (DIR[a]) return virar(DIR[a]);
@@ -253,11 +266,11 @@
     const dim = (s) => ({ w: s[0].length, h: s.length });
     const DURACAO = 1350; // ~45 s até o chefe
     let fase = 'pronto', J = null, avisoT = 0;
-    const recorde = () => +ler('fl-patrulha-rec', 0);
+    const recorde = () => +ler(rk('fl-patrulha-rec'), 0);
     const estrelas = Array.from({ length: 16 }, () => ({ x: Math.random() * LW, y: TOPO + 1 + Math.random() * (LH - TOPO - 2), v: Math.random() < 0.5 ? 0.25 : 0.55 }));
 
     function novo() {
-      J = { x: 8, y: 36, vidas: 3, bombas: 3, pontos: 0, setor: 1, t: 0, recarga: 0, triplo: 0, invul: 60,
+      J = { x: 8, y: 36, vidas: D3(5, 3, 2), bombas: D3(5, 3, 2), pontos: 0, setor: 1, t: 0, recarga: 0, triplo: 0, invul: 60,
             inimigos: [], tiros: [], tirosInim: [], itens: [], exps: [], chefe: null, chefeVindo: false, proximo: 40 };
       avisar(); bip(660, 0.08); setTimeout(() => bip(990, 0.1), 90);
     }
@@ -287,7 +300,7 @@
       for (const [tipo, p] of pesos) if ((q -= p) <= 0) { criar(tipo, LW, Math.min(y, ymax - 5)); return; }
     }
     function chegarChefe() {
-      const d = dim(S.chefe), hp = 30 + J.setor * 15;
+      const d = dim(S.chefe), hp = Math.round((30 + J.setor * 15) * D3(0.7, 1, 1.3));
       J.chefe = { x: LW + 4, y: (TOPO + LH) / 2 - d.h / 2, ...d, hp, hpMax: hp, t: 0, pisca: 0 };
       bip(220, 0.4, 'sawtooth', 0.04);
     }
@@ -301,7 +314,7 @@
       if (J.invul > 0) return;
       J.vidas--; J.invul = 75; J.triplo = 0; flash = 3;
       explodir(J.x + 4, J.y + 2); bip(120, 0.35, 'sawtooth', 0.05);
-      if (J.vidas <= 0) { fase = 'fim'; J.novo = J.pontos > recorde(); if (J.novo) guardar('fl-patrulha-rec', J.pontos); }
+      if (J.vidas <= 0) { fase = 'fim'; J.novo = J.pontos > recorde(); if (J.novo) guardar(rk('fl-patrulha-rec'), J.pontos); }
     }
     function bomba() {
       if (fase !== 'jogando' || J.bombas <= 0) return;
@@ -346,7 +359,7 @@
       if (!J.esperaSetor) {
         if (J.t >= DURACAO) J.chefeVindo = true;
         if (J.chefeVindo && !J.chefe && J.inimigos.length === 0) chegarChefe();
-        if (!J.chefeVindo && --J.proximo <= 0) { surgir(); J.proximo = Math.max(14, 46 - J.setor * 6) + Math.floor(Math.random() * 20); }
+        if (!J.chefeVindo && --J.proximo <= 0) { surgir(); J.proximo = Math.round((Math.max(14, 46 - J.setor * 6) + Math.floor(Math.random() * 20)) * D3(1.4, 1, 0.75)); }
       }
 
       for (const e of J.inimigos) {
@@ -355,7 +368,7 @@
         if (e.tipo === 'mina') e.y += Math.sign(J.y - e.y) * 0.25;
         if (e.tipo === 'atira' && e.t % e.cad === 0 && e.x < LW - 4 && e.x > J.x + 12) {
           const dx = J.x - e.x, dy = J.y - e.y, n = Math.hypot(dx, dy) || 1;
-          J.tirosInim.push({ x: e.x - 1, y: e.y + 2, vx: (dx / n) * 1.1, vy: (dy / n) * 1.1, w: 2, h: 1 });
+          J.tirosInim.push({ x: e.x - 1, y: e.y + 2, vx: (dx / n) * 1.1 * D3(0.75, 1, 1.25), vy: (dy / n) * 1.1 * D3(0.75, 1, 1.25), w: 2, h: 1 });
         }
         e.y = Math.max(TOPO + 1, Math.min(LH - e.h, e.y));
       }
@@ -473,7 +486,7 @@
     const QUADRO = ['111', '101', '111'];
     let fase = 'pronto', grade, peca, prox, saco = [], pontos, linhas, nivel, nivelIni = +ler('fl-blocos-nivel', 0);
     let queda = 0, travar = 0, resets = 0, segura = { esq: 0, dir: 0 }, limpando = null;
-    const recorde = () => +ler('fl-blocos-rec', 0);
+    const recorde = () => +ler(rk('fl-blocos-rec'), 0);
     function tirar() {
       if (!saco.length) { saco = Object.keys(FORMAS); for (let i = saco.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [saco[i], saco[j]] = [saco[j], saco[i]]; } }
       return saco.pop();
@@ -488,7 +501,7 @@
     }
     function entrar() {
       peca = nova(prox); prox = tirar(); queda = 0; travar = 0; resets = 0;
-      if (!livre(celulas(peca))) { fase = 'fim'; flash = 4; bip(150, 0.5, 'sawtooth'); const novoRec = pontos > recorde(); if (novoRec) guardar('fl-blocos-rec', pontos); peca.novo = novoRec; }
+      if (!livre(celulas(peca))) { fase = 'fim'; flash = 4; bip(150, 0.5, 'sawtooth'); const novoRec = pontos > recorde(); if (novoRec) guardar(rk('fl-blocos-rec'), pontos); peca.novo = novoRec; }
     }
     function mover(dx, dy) {
       if (!livre(celulas(peca, dx, dy))) return false;
@@ -529,12 +542,12 @@
         if (teclas.has(d)) { segura[d]++; if (segura[d] === 1 || (segura[d] > 7 && segura[d] % 2 === 0)) mover(dx, 0); }
         else segura[d] = 0;
       }
-      const intervalo = teclas.has('baixo') ? 1 : Math.max(1, 24 - nivel * 2);
+      const intervalo = teclas.has('baixo') ? 1 : Math.max(1, Math.round((24 - nivel * 2) * D3(1.5, 1, 0.7)));
       if (++queda >= intervalo) {
         queda = 0;
         if (mover(0, 1)) { if (teclas.has('baixo')) pontos += 1; }
       }
-      if (!livre(celulas(peca, 0, 1))) { if (++travar >= 15) fixar(); } else travar = 0;
+      if (!livre(celulas(peca, 0, 1))) { if (++travar >= D3(25, 15, 10)) fixar(); } else travar = 0;
     }
     function bloco(cx, cy, mini) {
       const x = OX + cx * CEL, y = OY + cy * CEL;
@@ -605,16 +618,16 @@
     const EXP = ['1001001', '0101010', '0010100', '1100011', '0010100', '0101010', '1001001'];
     const MINI = ['010', '111', '010', '111'];
     let fase = 'pronto', G = null, faixa = 0;
-    const recorde = () => +ler('fl-corrida-rec', 0);
+    const recorde = () => +ler(rk('fl-corrida-rec'), 0);
     const centroFaixa = (i) => RX + i * LF + Math.round((LF - 7) / 2);
     function novo() {
-      G = { x: centroFaixa(1), vel: 1.2, dist: 0, pontos: 0, vidas: 3, gas: 100, invul: 45, batida: 0, carros: [], itens: [], prox: 30, nivel: 1 };
+      G = { x: centroFaixa(1), vel: 1.2, dist: 0, pontos: 0, vidas: D3(5, 3, 2), gas: 100, invul: 45, batida: 0, carros: [], itens: [], prox: 30, nivel: 1 };
       fase = 'jogando'; bip(440, 0.08); setTimeout(() => bip(660, 0.08), 100); setTimeout(() => bip(990, 0.12), 200);
     }
     const velMax = () => Math.min(3.2, 2.5 + G.nivel * 0.1);
     function fim(motivo) {
       fase = 'fim'; G.motivo = motivo; flash = 4; bip(150, 0.5, 'sawtooth');
-      G.novo = Math.floor(G.pontos) > recorde(); if (G.novo) guardar('fl-corrida-rec', Math.floor(G.pontos));
+      G.novo = Math.floor(G.pontos) > recorde(); if (G.novo) guardar(rk('fl-corrida-rec'), Math.floor(G.pontos));
     }
     function surgir() {
       if (Math.random() < (G.gas < 60 ? 0.14 : 0.07)) { G.itens.push({ x: centroFaixa(Math.floor(Math.random() * FAIXAS)) + 1, y: -8, w: 5, h: 7 }); return; }
@@ -642,9 +655,9 @@
       G.dist += G.vel; G.pontos += G.vel * 0.5;
       const nv = 1 + Math.floor(G.dist / 1500);
       if (nv > G.nivel) { G.nivel = nv; bip(880, 0.1); setTimeout(() => bip(1320, 0.12), 110); }
-      G.gas -= 0.035 + G.vel * 0.012;
+      G.gas -= (0.035 + G.vel * 0.012) * D3(0.7, 1, 1.3);
       if (G.gas <= 0) { G.gas = 0; return fim('SEM COMBUSTIVEL'); }
-      if ((G.prox -= G.vel) <= 0) { surgir(); G.prox = Math.max(12, 38 - G.nivel * 3) + Math.random() * 18; }
+      if ((G.prox -= G.vel) <= 0) { surgir(); G.prox = (Math.max(12, 38 - G.nivel * 3) + Math.random() * 18) * D3(1.35, 1, 0.75); }
       for (const c of G.carros) {
         c.y += G.vel - c.v;
         if (G.nivel >= 3 && c.x === c.alvo && c.y > 0 && c.y < 30 && Math.random() < 0.004 * G.nivel) {
@@ -727,7 +740,7 @@
     const HELI2 = ['011111', '001000', '011111', '011110'];
     const EXP = ['1001001', '0101010', '0010100', '1100011', '0010100', '0101010', '1001001'];
     let fase = 'pronto', R = null, linhas = [];
-    const recorde = () => +ler('fl-rio-rec', 0);
+    const recorde = () => +ler(rk('fl-rio-rec'), 0);
     // ---- geração do rio ----
     function novaLinha() {
       const g = R.ger;
@@ -753,7 +766,7 @@
     }
     const agua = (ln, x) => x >= ln.l && x < ln.r && !(ln.ir > ln.il && x >= ln.il && x < ln.ir);
     function novo() {
-      R = { x: 37, vel: 0.7, pontos: 0, vidas: 3, gas: 100, invul: 60, secao: 1, pontes: 0, inimigos: [], tiros: [], exps: [], recarga: 0, rolagem: 0, morto: 0,
+      R = { x: 37, vel: 0.7, pontos: 0, vidas: D3(5, 3, 2), gas: 100, invul: 60, secao: 1, pontes: 0, inimigos: [], tiros: [], exps: [], recarga: 0, rolagem: 0, morto: 0,
             ger: { c: 40, w: 50, tc: 40, tw: 50, iw: 0, ilha: 0, troca: 80, cont: 0, secaoLen: 380 }, calma: 80 };
       linhas = []; for (let i = 0; i < LH; i++) linhas.push(novaLinha());
       fase = 'jogando'; bip(523, 0.08); setTimeout(() => bip(784, 0.12), 100);
@@ -761,7 +774,7 @@
     function surgir(ln) {
       if (R.calma > 0) { R.calma--; return; }
       if (ln.ponte) { R.inimigos.push({ tipo: 'ponte', x: ln.l, y: -4, w: ln.r - ln.l, h: 4, pts: 500 }); return; }
-      if (Math.random() > 0.025 + R.secao * 0.004) return;
+      if (Math.random() > (0.025 + R.secao * 0.004) * D3(0.7, 1, 1.35)) return;
       const canais = ln.ir > ln.il ? [[ln.l, ln.il], [ln.ir, ln.r]] : [[ln.l, ln.r]];
       const [a, b] = canais[Math.floor(Math.random() * canais.length)];
       if (b - a < 10) return;
@@ -777,7 +790,7 @@
       R.vidas--; R.morto = 40; flash = 4; explodir(R.x + 3, PY + 3); bip(110, 0.5, 'sawtooth', 0.05);
     }
     function renascer() {
-      if (R.vidas <= 0) { fase = 'fim'; R.novo = R.pontos > recorde(); if (R.novo) guardar('fl-rio-rec', R.pontos); return; }
+      if (R.vidas <= 0) { fase = 'fim'; R.novo = R.pontos > recorde(); if (R.novo) guardar(rk('fl-rio-rec'), R.pontos); return; }
       const ln = linhas[PY + 3];
       const canal = ln.ir > ln.il ? ((ln.il - ln.l) > (ln.r - ln.ir) ? [ln.l, ln.il] : [ln.ir, ln.r]) : [ln.l, ln.r];
       R.x = Math.round((canal[0] + canal[1]) / 2 - 3); R.gas = 100; R.invul = 75; R.vel = 0.7;
@@ -797,7 +810,7 @@
         for (const e of R.inimigos) e.y += 1;
         surgir(ln);
       }
-      R.gas -= 0.06 + R.vel * 0.03;
+      R.gas -= (0.06 + R.vel * 0.03) * D3(0.7, 1, 1.3);
       // tiro
       if (R.recarga > 0) R.recarga--;
       if (teclas.has('acao') && R.recarga === 0 && R.tiros.length < 2) { R.tiros.push({ x: R.x + 3, y: PY - 3, w: 1, h: 3 }); R.recarga = 5; bip(1400, 0.03, 'square', 0.02); }
@@ -899,9 +912,9 @@
     const AVE2 = ['000000000', '000000000', '011111111', '111111100', '001100000', '011000000'];
     const NUVEM = ['0011100', '1111111'];
     let fase = 'pronto', D = null;
-    const recorde = () => +ler('fl-dino-rec', 0);
+    const recorde = () => +ler(rk('fl-dino-rec'), 0);
     function novo() {
-      D = { y: 0, vy: 0, chao: true, abaixado: false, vel: 1.6, dist: 0, obs: [], prox: 60, segura: 0, nuvens: [{ x: 30, y: 14 }, { x: 90, y: 22 }], marco: 100 };
+      D = { y: 0, vy: 0, chao: true, abaixado: false, vel: D3(1.3, 1.6, 2.0), dist: 0, obs: [], prox: 60, segura: 0, nuvens: [{ x: 30, y: 14 }, { x: 90, y: 22 }], marco: 100 };
       noite = false; fase = 'jogando'; bip(660, 0.06);
     }
     function surgir() {
@@ -910,7 +923,7 @@
       else if (r < 0.6) D.obs.push({ tipo: 'cp', x: LW, y: CHAO - 7, w: 3, h: 7, n: 1 + Math.floor(Math.random() * (D.vel > 2.5 ? 3 : 2)) });
       else D.obs.push({ tipo: 'cg', x: LW, y: CHAO - 9, w: 5, h: 9, n: 1 + (Math.random() < 0.3 ? 1 : 0) });
       const o = D.obs[D.obs.length - 1]; if (o.n) o.w = o.n * (o.tipo === 'cp' ? 4 : 6) - 1;
-      D.prox = Math.max(28, 70 - D.vel * 8) + Math.random() * 50;
+      D.prox = (Math.max(28, 70 - D.vel * 8) + Math.random() * 50) * D3(1.25, 1, 0.85);
     }
     const caixaDino = () => D.abaixado && D.chao ? { x: DX + 1, y: CHAO - 6 + 1, w: 12, h: 5 } : { x: DX + 2, y: CHAO - 11 + D.y + 1, w: 6, h: 9 };
     const bate = (a, b) => a.x < b.x + b.w - 1 && a.x + a.w > b.x + 1 && a.y < b.y + b.h && a.y + a.h > b.y + 1;
@@ -924,7 +937,7 @@
         D.vy += g; D.y += D.vy;
         if (D.y >= 0) { D.y = 0; D.vy = 0; D.chao = true; }
       }
-      D.vel = Math.min(4.2, D.vel + 0.0011);
+      D.vel = Math.min(D3(3.4, 4.2, 5.0), D.vel + 0.0011 * D3(0.7, 1, 1.4));
       D.dist += D.vel * 0.12;
       if (D.dist >= D.marco) { D.marco += 100; bip(1320, 0.05); setTimeout(() => bip(1760, 0.08), 70); if (D.marco % 700 === 100) noite = !noite; }
       if ((D.prox -= D.vel) <= 0) surgir();
@@ -934,7 +947,7 @@
       const eu = caixaDino();
       if (D.obs.some((o) => bate(eu, o))) {
         fase = 'fim'; flash = 2; bip(150, 0.4, 'sawtooth');
-        const p = Math.floor(D.dist); D.novo = p > recorde(); if (D.novo) guardar('fl-dino-rec', p);
+        const p = Math.floor(D.dist); D.novo = p > recorde(); if (D.novo) guardar(rk('fl-dino-rec'), p);
       }
     }
     function chao() {
@@ -992,32 +1005,619 @@
   })();
 
   // =====================================================================
+  //  Jogo 7: Caixotes (o guindaste solta caixas; empurre e complete linhas)
+  // =====================================================================
+  const caixotes = (() => {
+    const COLS = 15, ROWS = 7, CEL = 8, OY = 16;
+    const CAIXA = ['11111111', '11000011', '10100101', '10011001', '10011001', '10100101', '11000011', '11111111'];
+    const HOMEM = ['001100', '011110', '011110', '001100', '011110', '111111', '101101', '101101', '001100', '011110', '010010', '010010', '010010', '110011'];
+    const HOMEM2 = [...HOMEM.slice(0, 10), '010010', '100001', '100001', '100001'];
+    const ESMAGADO = ['011110', '111111', '101101', '111111', '011110'];
+    let fase = 'pronto', K = null;
+    const recorde = () => +ler(rk('fl-caixa-rec'), 0);
+    function novo() {
+      K = { g: Array.from({ length: ROWS }, () => Array(COLS).fill(0)), caindo: [], px: 7, py: ROWS - 1, ar: 0, queda: 0, cool: 0, andou: 0,
+            vidas: D3(5, 3, 2), pontos: 0, linhas: 0, nivel: 1, invul: 45, morto: 0, guin: null, espera: 40, limpando: null };
+      fase = 'jogando'; bip(523, 0.08); setTimeout(() => bip(784, 0.1), 90);
+    }
+    const velGuin = () => Math.min(3.5, D3(1.1, 1.5, 2.0) + K.nivel * 0.15);
+    const velQueda = () => D3(1.5, 2, 2.6);
+    const caindoEm = (c, r) => K.caindo.some((f) => f.c === c && f.y < (r + 1) * CEL && f.y + CEL > r * CEL);
+    const vazio = (c, r) => c >= 0 && c < COLS && r >= 0 && r < ROWS && !K.g[r][c] && !caindoEm(c, r);
+    const apoiado = () => K.py === ROWS - 1 || K.g[K.py + 1][K.px];
+    function andar(d) {
+      const nx = K.px + d, r = K.py;
+      if (nx < 0 || nx >= COLS) return;
+      if (!vazio(nx, r - 1)) return;               // algo na altura da cabeça
+      if (vazio(nx, r)) { K.px = nx; K.andou++; return; }
+      if (!K.g[r][nx] || !vazio(nx + d, r)) return; // caixa caindo, ou nada livre atrás dela
+      K.g[r][nx] = 0; K.g[r][nx + d] = 1; K.px = nx; K.andou++; bip(260, 0.04, 'square', 0.03);
+    }
+    function pular() {
+      if (!apoiado() || K.ar > 0 || !vazio(K.px, K.py - 2)) return;
+      K.py--; K.ar = 9; bip(700, 0.04, 'square', 0.025);
+    }
+    function esmagar(f) {
+      K.caindo = K.caindo.filter((x) => x !== f);
+      if (K.invul > 0) { bip(300, 0.05); return; }   // protegido: a caixa quebra na cabeça
+      K.vidas--; K.morto = 50; flash = 4; bip(110, 0.45, 'sawtooth', 0.05);
+    }
+    function fim(motivo) {
+      fase = 'fim'; K.motivo = motivo; flash = 4; bip(150, 0.5, 'sawtooth');
+      K.novo = K.pontos > recorde(); if (K.novo) guardar(rk('fl-caixa-rec'), K.pontos);
+    }
+    function pousar(f, r) {
+      K.caindo = K.caindo.filter((x) => x !== f);
+      if (r < 0) return fim('LOTOU!');
+      K.g[r][f.c] = 1; K.pontos += 1; bip(180, 0.05, 'square', 0.03);
+      if (K.g[r].every(Boolean)) { if (!K.limpando) { K.limpando = { r, t: 0 }; bip(990, 0.12); } }
+      else if (r === 0) fim('LOTOU!');
+    }
+    function passo() {
+      if (fase !== 'jogando') return;
+      if (K.morto) { if (--K.morto === 0) { if (K.vidas <= 0) return fim('ESMAGADO!'); K.invul = 75; } return; }
+      if (K.invul > 0) K.invul--;
+      // linha completa: pisca e some
+      if (K.limpando && ++K.limpando.t >= 14) {
+        K.g[K.limpando.r].fill(0); K.limpando = null;
+        K.linhas++; K.pontos += 50 * K.nivel; flash = 2;
+        const nv = 1 + Math.floor(K.linhas / 3);
+        if (nv > K.nivel) { K.nivel = nv; bip(880, 0.1); setTimeout(() => bip(1320, 0.12), 110); }
+        for (let r = 0; r < ROWS; r++) if (K.g[r].every(Boolean)) { K.limpando = { r, t: 0 }; break; }
+      }
+      // caixas sem apoio voltam a cair (de baixo para cima)
+      for (let r = ROWS - 2; r >= 0; r--) for (let c = 0; c < COLS; c++)
+        if (K.g[r][c] && !K.g[r + 1][c] && !caindoEm(c, r + 1) && !(K.limpando && K.limpando.r === r)) { K.g[r][c] = 0; K.caindo.push({ c, y: r * CEL }); }
+      // jogador: andar, empurrar, pular e cair
+      if (K.cool > 0) K.cool--;
+      const d = teclas.has('esq') ? -1 : teclas.has('dir') ? 1 : 0;
+      if (!d) K.cool = 0; else if (K.cool === 0) { andar(d); K.cool = 5; }
+      if (teclas.has('cima') || teclas.has('acao')) pular();
+      if (K.ar > 0) K.ar--;
+      else if (!apoiado()) { if (++K.queda >= 3) { K.queda = 0; if (vazio(K.px, K.py + 1)) K.py++; } }
+      else K.queda = 0;
+      // caixas caindo
+      const v = velQueda();
+      K.caindo.sort((a, b) => b.y - a.y);
+      for (const f of [...K.caindo]) {
+        f.y += v;
+        const embaixo = K.caindo.find((o) => o !== f && o.c === f.c && o.y >= f.y && o.y < f.y + CEL);
+        if (embaixo) { f.y = embaixo.y - CEL; continue; }
+        if (f.c === K.px && f.y + CEL > (K.py - 1) * CEL + 2 && f.y < (K.py + 1) * CEL) { esmagar(f); if (K.morto) return; continue; }
+        const r = Math.floor(f.y / CEL);
+        if (r + 1 >= ROWS) pousar(f, ROWS - 1);
+        else if (r + 1 >= 0 && K.g[r + 1][f.c]) pousar(f, r);
+        if (fase !== 'jogando') return;
+      }
+      // guindaste
+      if (!K.guin) {
+        if (--K.espera <= 0) {
+          const livres = [...Array(COLS).keys()].filter((c) => !K.g[0][c] && !K.caindo.some((f) => f.c === c && f.y < CEL));
+          if (livres.length) {
+            const c = livres[Math.floor(Math.random() * livres.length)], dir = Math.random() < 0.5 ? 1 : -1;
+            K.guin = { x: dir > 0 ? -CEL : LW, dir, c, solto: false };
+          }
+        }
+      } else {
+        const q = K.guin; q.x += q.dir * velGuin();
+        if (!q.solto && (q.dir > 0 ? q.x >= q.c * CEL : q.x <= q.c * CEL)) {
+          q.x = q.c * CEL; q.solto = true;
+          if (!K.g[0][q.c]) { K.caindo.push({ c: q.c, y: -CEL }); bip(500, 0.03, 'square', 0.02); }
+        }
+        if (q.x < -CEL - 1 || q.x > LW + 1) { K.guin = null; K.espera = Math.max(4, D3(35, 20, 8) - K.nivel * 3); }
+      }
+    }
+    function desenhar() {
+      if (fase === 'pronto') {
+        centro('CAIXOTES', 4, 2);
+        centro('EMPURRE AS CAIXAS', 20); centro('E COMPLETE LINHAS', 27);
+        centro(`RECORDE ${recorde()}`, 37);
+        if (tick % 30 < 18) centro('ENTER PARA JOGAR', 47);
+        for (let c = 0; c < COLS; c++) if (c % 5 !== 2) sprite(CAIXA, c * CEL, LH - CEL);
+        sprite(Math.floor(tick / 8) % 2 ? HOMEM2 : HOMEM, 2 * CEL + 1, LH - 14);
+        return;
+      }
+      texto(String(K.pontos).padStart(5, '0'), 1, 0);
+      texto(`NV ${K.nivel}`, 50, 0);
+      for (let i = 0; i < Math.min(5, K.vidas); i++) sprite(['010', '111', '010', '101'], LW - 4 - i * 5, 0);
+      for (let x = 0; x < LW; x++) pset(x, 7);
+      if (K.guin) {
+        const q = K.guin; cheio(q.x + 1, 5, 6, 2); pset(q.x + 2, 6, 0); pset(q.x + 5, 6, 0);
+        if (!q.solto) sprite(CAIXA, q.x, 8);
+      }
+      for (let r = 0; r < ROWS; r++) for (let c = 0; c < COLS; c++) if (K.g[r][c]) {
+        if (K.limpando && K.limpando.r === r && Math.floor(K.limpando.t / 3) % 2) continue;
+        sprite(CAIXA, c * CEL, OY + r * CEL);
+      }
+      for (const f of K.caindo) sprite(CAIXA, f.c * CEL, OY + Math.round(f.y));
+      const hx = K.px * CEL + 1;
+      if (K.morto) sprite(ESMAGADO, hx, OY + K.py * CEL + 3);
+      else if (!(K.invul > 0 && tick % 4 < 2)) sprite(K.andou % 2 ? HOMEM2 : HOMEM, hx, OY + (K.py - 1) * CEL + 2);
+      if (fase === 'pausa') caixa(['PAUSA', 'ENTER CONTINUA']);
+      if (fase === 'fim') caixa([K.motivo, `PONTOS ${K.pontos}`, K.novo ? 'NOVO RECORDE!' : `RECORDE ${recorde()}`, 'ENTER: DE NOVO']);
+    }
+    return {
+      nome: 'CAIXOTES', curto: 'CAIXOTES', icone: ['11111', '10101', '11011', '10101', '11111'],
+      recorde,
+      ajuda: [['← →', 'andar / empurrar'], ['↑ / Espaço', 'pular'], ['Enter', 'começar / pausar'], ['Esc', 'menu']],
+      abrir() { fase = 'pronto'; K = null; },
+      passo, desenhar,
+      tecla(a) {
+        if (a === 'ok' || (a === 'acao' && fase === 'pronto')) {
+          if (fase === 'pronto' || fase === 'fim') novo();
+          else if (fase === 'jogando') { fase = 'pausa'; bip(440); }
+          else if (fase === 'pausa') { fase = 'jogando'; bip(660); }
+        }
+      },
+      pausar() { if (fase === 'jogando') fase = 'pausa'; },
+    };
+  })();
+
+  // =====================================================================
+  //  Jogo 8: Tavinho (plataforma: pule nos besouros e chegue à bandeira)
+  // =====================================================================
+  const tavinho = (() => {
+    const T = 6, H = 12, PW = 5, PH = 7;
+    const TILE = {
+      1: ['111111', '101010', '010101', '000000', '010001', '000000'],   // chão (superfície)
+      9: ['000000', '010001', '000000', '001000', '000000', '100010'],   // terra (por dentro)
+      2: ['111111', '100100', '111111', '001001', '111111', '000000'],   // tijolo
+      3: ['111111', '100001', '101101', '101101', '100001', '111111'],   // bloco de moeda
+      8: ['111111', '111111', '110011', '110011', '111111', '111111'],   // bloco de moeda (brilho)
+      4: ['111111', '100001', '100001', '100001', '100001', '111111'],   // bloco usado
+      5: ['111111', '110011', '101101', '101101', '110011', '111111'],   // pedra
+    };
+    const HEROI = ['01110', '11111', '01010', '01110', '11111', '01110', '01010'];
+    const HEROI2 = ['01110', '11111', '01010', '01110', '11111', '01110', '10001'];
+    const HEROI_P = ['01110', '11111', '01010', '11111', '01110', '01110', '10001'];
+    const BESOURO = ['011110', '110011', '111111', '011110', '100001'], BESOURO2 = ['011110', '110011', '111111', '011110', '010010'];
+    const ESPINHO = ['101010', '011110', '111111', '011110', '100001'], ESPINHO2 = ['010101', '011110', '111111', '011110', '010010'];
+    const ACHATADO = ['000000', '000000', '000000', '111111', '011110'];
+    const MOEDA = ['010', '101', '101', '010'], MOEDA2 = ['010', '010', '010', '010'];
+    let fase = 'pronto', P = null, mapa = null, W = 0, moedas = [], inimigos = [], bandeira = 0, cam = 0, pops = [];
+    const recorde = () => +ler(rk('fl-tavinho-rec'), 0);
+    const tile = (tx, ty) => (tx < 0 ? 5 : ty < 0 || ty >= H || tx >= W ? 0 : mapa[ty * W + tx]);
+    const solido = (tx, ty) => tile(tx, ty) > 0;
+    const por = (tx, ty, v) => { if (tx >= 0 && tx < W && ty >= 0 && ty < H) mapa[ty * W + tx] = v; };
+    const bate = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+
+    function gerar(n) {
+      W = 110 + n * 25; mapa = new Uint8Array(W * H); moedas = []; inimigos = [];
+      const chao = (x0, x1) => { for (let x = x0; x < x1; x++) for (let y = 10; y < H; y++) por(x, y, 1); };
+      const inimigo = (tx) => {
+        const tipo = Math.random() < D3(0, 0.12, 0.3) + (n - 1) * 0.04 ? 'espinho' : 'besouro';
+        inimigos.push({ tipo, x: tx * T, y: 10 * T - 5, w: 6, h: 5, vx: -0.4 * D3(0.8, 1, 1.3) * (1 + (n - 1) * 0.08), vy: 0, morto: 0, ativo: false, noChao: true });
+      };
+      chao(0, 14);
+      let x = 14;
+      while (x < W - 30) {
+        const r = Math.random();
+        if (r < 0.2) {                                         // buraco
+          x += 2 + Math.floor(Math.random() * (1 + D3(0, 1, 2) + Math.min(1, n - 1)));
+          chao(x, x + 4); x += 4;
+        } else if (r < 0.4) {                                  // tijolos com bloco de moeda
+          chao(x, x + 9);
+          for (let i = 0; i < 5; i++) por(x + 2 + i, 6, i === 2 || (i === 4 && Math.random() < 0.4) ? 3 : 2);
+          for (let i = 0; i < 3; i++) moedas.push({ x: (x + 3 + i) * T + 1, y: 4 * T });
+          if (Math.random() < 0.7) inimigo(x + 8);
+          x += 9;
+        } else if (r < 0.55) {                                 // pirâmide de pedra
+          chao(x, x + 10);
+          [1, 2, 3, 3, 2, 1].forEach((h, i) => { for (let j = 0; j < h; j++) por(x + 2 + i, 9 - j, 5); });
+          moedas.push({ x: (x + 4) * T + 1, y: 5 * T }, { x: (x + 5) * T + 1, y: 5 * T });
+          x += 10;
+        } else if (r < 0.7) {                                  // pilar e inimigos
+          chao(x, x + 10);
+          const h = 2 + Math.floor(Math.random() * 2);
+          for (let j = 0; j < h; j++) por(x + 3, 9 - j, 5);
+          inimigo(x + 7); if (Math.random() < D3(0.2, 0.4, 0.7)) inimigo(x + 9);
+          x += 10;
+        } else if (r < 0.85) {                                 // moedas em arco sobre um buraco
+          chao(x, x + 3);
+          const w = 2 + D3(0, 0, 1);
+          for (let i = 0; i <= w + 1; i++) moedas.push({ x: (x + 2 + i) * T + 1, y: (i > 0 && i <= w ? 5 : 6) * T });
+          x += 3 + w; chao(x, x + 3); x += 3;
+        } else {                                               // plano com inimigos
+          const len = 8 + Math.floor(Math.random() * 6); chao(x, x + len);
+          inimigo(x + 4); if (Math.random() < D3(0.1, 0.35, 0.6)) inimigo(x + 6);
+          x += len;
+        }
+      }
+      chao(x, W);
+      [1, 2, 3, 4, 4].forEach((h, i) => { for (let j = 0; j < h; j++) por(x + 3 + i, 9 - j, 5); });
+      bandeira = (x + 13) * T;
+    }
+    function novo() { P = { fase: 1, vidas: D3(5, 3, 2), pontos: 0, moedas: 0 }; iniciarFase(); bip(523, 0.08); setTimeout(() => bip(659, 0.08), 90); setTimeout(() => bip(784, 0.12), 180); }
+    function iniciarFase() {
+      gerar(P.fase); pops = [];
+      Object.assign(P, { x: 3 * T, y: 10 * T - PH, vx: 0, vy: 0, chao: true, segura: 0, invul: 0, morto: 0, ganhou: 0, pulou: true, check: 3, combo: 0 });
+      cam = 0; fase = 'aviso'; P.aviso = 60;
+    }
+    function fim() { fase = 'fim'; flash = 4; bip(150, 0.5, 'sawtooth'); P.novo = P.pontos > recorde(); if (P.novo) guardar(rk('fl-tavinho-rec'), P.pontos); }
+    function morrer() { if (P.morto) return; P.vidas--; P.morto = 1; P.vy = -3.4; flash = 3; bip(200, 0.15); setTimeout(() => bip(140, 0.35, 'sawtooth'), 150); }
+    function renascer() {
+      if (P.vidas <= 0) return fim();
+      let tx = P.check, ty = -1;
+      for (; tx > 0; tx--) { ty = [...Array(H).keys()].find((y) => solido(tx, y)); if (ty !== undefined && ty > 2) break; }
+      Object.assign(P, { x: tx * T, y: ty * T - PH, vx: 0, vy: 0, morto: 0, invul: 60, chao: true });
+      inimigos = inimigos.filter((e) => Math.abs(e.x - P.x) > 40);
+    }
+    function colide(x, y) {
+      const x0 = Math.floor(x / T), x1 = Math.floor((Math.ceil(x + PW) - 1) / T), y0 = Math.floor(y / T), y1 = Math.floor((Math.ceil(y + PH) - 1) / T);
+      for (let ty = y0; ty <= y1; ty++) for (let tx = x0; tx <= x1; tx++) if (solido(tx, ty)) return { tx, ty, x0, x1 };
+      return null;
+    }
+    function bateCabeca(c) {
+      for (const tx of [c.x0, c.x1]) {
+        if (tile(tx, c.ty) === 3) {
+          por(tx, c.ty, 4); P.moedas++; P.pontos += 100; pops.push({ x: tx * T + 1, y: c.ty * T - 5, t: 0 });
+          bip(1320, 0.05); setTimeout(() => bip(1760, 0.08), 60);
+          for (const e of inimigos) if (!e.morto && e.x + e.w > tx * T && e.x < tx * T + T && Math.abs(e.y + e.h - c.ty * T) < 2) { e.morto = 1; P.pontos += 100; }
+          return;
+        }
+      }
+      bip(180, 0.04, 'square', 0.03);
+    }
+    function passo() {
+      if (fase === 'aviso') { if (--P.aviso <= 0) fase = 'jogando'; return; }
+      if (fase !== 'jogando') return;
+      for (const p of pops) p.t++; pops = pops.filter((p) => p.t < 18);
+      if (P.morto) { P.morto++; P.vy += 0.25; P.y += P.vy; if (P.morto > 60) renascer(); return; }
+      if (P.ganhou) {
+        P.ganhou++; P.vx = 0;
+        if (P.ganhou === 70) { P.fase++; iniciarFase(); }
+        return;
+      }
+      if (P.invul > 0) P.invul--;
+      // andar
+      const corre = teclas.has('acao2'), max = corre ? 2.0 : 1.35, ac = P.chao ? 0.12 : 0.08;
+      if (teclas.has('esq')) P.vx = Math.max(-max, P.vx - ac);
+      else if (teclas.has('dir')) P.vx = Math.min(max, P.vx + ac);
+      else P.vx *= P.chao ? 0.78 : 0.96;
+      if (Math.abs(P.vx) < 0.05) P.vx = 0;
+      // pular (segurar = mais alto)
+      const pulo = teclas.has('acao') || teclas.has('cima');
+      if (pulo && P.chao && !P.pulou) { P.vy = -3.0 - Math.abs(P.vx) * 0.12; P.chao = false; P.segura = 8; P.pulou = true; bip(700, 0.05, 'square', 0.025); }
+      if (!pulo) P.pulou = false;
+      P.vy = Math.min(3.5, P.vy + (pulo && P.vy < 0 && P.segura-- > 0 ? 0.1 : 0.28));
+      // mover no X e no Y, resolvendo colisão com os blocos
+      P.x += P.vx;
+      let c = colide(P.x, P.y);
+      if (c) { if (P.vx > 0) P.x = c.tx * T - PW; else if (P.vx < 0) P.x = (c.tx + 1) * T; P.vx = 0; }
+      P.y += P.vy; P.chao = false;
+      c = colide(P.x, P.y);
+      if (c) {
+        if (P.vy > 0) { P.y = c.ty * T - PH; P.chao = true; P.combo = 0; }
+        else if (P.vy < 0) { const y0 = Math.floor(P.y / T); P.y = (y0 + 1) * T; bateCabeca({ ...c, ty: y0 }); }
+        P.vy = 0;
+      }
+      if (P.y > LH + 6) { morrer(); P.morto = 40; return; }
+      if (P.chao && P.x / T > P.check + 20) P.check = Math.floor(P.x / T);
+      // moedas
+      const eu = { x: P.x, y: P.y, w: PW, h: PH };
+      for (const m of moedas) if (!m.fim && bate(eu, { x: m.x, y: m.y, w: 3, h: 4 })) {
+        m.fim = true; P.moedas++; P.pontos += 50; bip(1500, 0.04, 'square', 0.02);
+        if (P.moedas % 30 === 0) { P.vidas++; bip(990, 0.1); setTimeout(() => bip(1320, 0.15), 110); }
+      }
+      moedas = moedas.filter((m) => !m.fim);
+      // inimigos
+      for (const e of inimigos) {
+        if (e.morto) { e.morto++; continue; }
+        if (!e.ativo) { if (e.x < cam + LW + 12) e.ativo = true; else continue; }
+        const nx = e.x + e.vx, frente = e.vx < 0 ? nx : nx + e.w - 1, txF = Math.floor(frente / T);
+        const tyCorpo = Math.floor((e.y + e.h - 1) / T), tyPe = Math.floor((e.y + e.h + 1) / T);
+        if (solido(txF, tyCorpo) || (e.noChao && !solido(txF, tyPe))) e.vx = -e.vx; else e.x = nx;
+        e.vy = Math.min(3, e.vy + 0.28); e.y += e.vy; e.noChao = false;
+        const tyB = Math.floor((e.y + e.h - 1) / T);
+        if (solido(Math.floor(e.x / T), tyB) || solido(Math.floor((e.x + e.w - 1) / T), tyB)) { e.y = tyB * T - e.h; e.vy = 0; e.noChao = true; }
+        if (e.y > LH) e.morto = 99;
+        if (P.morto || !bate(eu, e)) continue;
+        if (e.tipo === 'besouro' && P.vy > 0 && P.y + PH - e.y < 5) {
+          e.morto = 1; P.vy = -2.6; P.segura = 0; P.combo++; P.pontos += 100 * P.combo; bip(900, 0.06); setTimeout(() => bip(1200, 0.06), 60);
+        } else if (P.invul === 0) morrer();
+      }
+      inimigos = inimigos.filter((e) => e.morto < 20 && e.x > cam - 60);
+      // bandeira
+      if (P.x + PW >= bandeira) {
+        P.ganhou = 1; P.pontos += 1000 + Math.max(0, 9 - Math.floor(P.y / T)) * 200; flash = 2;
+        [523, 659, 784, 1047, 1319].forEach((f, i) => setTimeout(() => bip(f, 0.1), i * 110));
+      }
+      cam = Math.max(0, Math.min(W * T - LW, P.x - 50));
+    }
+    function desenharHeroi(x, y) {
+      if (P.morto) { sprite(HEROI.slice().reverse(), x, y); return; }
+      if (P.invul > 0 && tick % 4 < 2) return;
+      sprite(!P.chao ? HEROI_P : Math.abs(P.vx) > 0.1 && Math.floor(P.x / 4) % 2 ? HEROI2 : HEROI, x, y);
+    }
+    function desenhar() {
+      if (fase === 'pronto') {
+        for (let x = 0; x < LW; x++) { pset(x, 60); if (x % 6 === 1) pset(x, 62); }
+        centro('TAVINHO', 6, 2);
+        centro('PULE NOS BESOUROS', 22); centro('E CHEGUE NA BANDEIRA', 29);
+        centro(`RECORDE ${recorde()}`, 39);
+        if (tick % 30 < 18) centro('ENTER PARA JOGAR', 48);
+        const k = tick % 40, hy = 53 - Math.round(k < 16 ? Math.sin(k / 16 * Math.PI) * 10 : 0);
+        sprite(k < 16 ? HEROI_P : Math.floor(tick / 6) % 2 ? HEROI2 : HEROI, 20, hy);
+        sprite(Math.floor(tick / 8) % 2 ? BESOURO : BESOURO2, 90, 55);
+        sprite(TILE[3], 40, 36 - 6); sprite(TILE[2], 34, 30); sprite(TILE[2], 46, 30);
+        return;
+      }
+      const cx = Math.round(cam), t0 = Math.floor(cx / T);
+      for (let tx = t0; tx <= t0 + 21; tx++) for (let ty = 0; ty < H; ty++) {
+        const v = tile(tx, ty); if (!v) continue;
+        let s = TILE[v];
+        if (v === 1 && tile(tx, ty - 1) === 1) s = TILE[9];
+        if (v === 3 && tick % 40 < 8) s = TILE[8];
+        sprite(s, tx * T - cx, ty * T);
+      }
+      for (const m of moedas) sprite(tick % 20 < 14 ? MOEDA : MOEDA2, m.x - cx, m.y);
+      for (const p of pops) sprite(MOEDA, p.x - cx, p.y - p.t);
+      // bandeira
+      const bx = bandeira - cx;
+      if (bx > -8 && bx < LW + 2) {
+        for (let y = 2 * T; y < 10 * T; y++) pset(bx, y);
+        cheio(bx - 1, 2 * T - 2, 3, 2);
+        const fy = 2 * T + 1 + Math.min(P.ganhou, 40);
+        sprite(['1111', '1110', '1100', '1000'], bx + 1, fy);
+      }
+      for (const e of inimigos) {
+        if (!e.ativo && !e.morto) continue;
+        const s = e.morto ? ACHATADO : e.tipo === 'espinho' ? (Math.floor(tick / 8) % 2 ? ESPINHO : ESPINHO2) : (Math.floor(tick / 8) % 2 ? BESOURO : BESOURO2);
+        sprite(s, Math.round(e.x) - cx, Math.round(e.y));
+      }
+      desenharHeroi(Math.round(P.x) - cx, Math.round(P.y));
+      // placar
+      cheio(0, 0, LW, 7, 0);
+      texto(String(P.pontos).padStart(6, '0'), 1, 1);
+      sprite(MOEDA, 30, 1); texto(`X${P.moedas}`, 34, 1);
+      texto(`FASE ${P.fase}`, 58, 1);
+      for (let i = 0; i < Math.min(5, P.vidas); i++) sprite(['01110', '11111', '01010', '01110'], LW - 6 - i * 6, 1);
+      if (fase === 'aviso') caixa([`FASE ${P.fase}`, P.fase === 1 ? 'BOA SORTE' : 'PREPARE-SE']);
+      if (P.ganhou > 10) caixa(['BANDEIRA!', `PONTOS ${P.pontos}`]);
+      if (fase === 'pausa') caixa(['PAUSA', 'ENTER CONTINUA']);
+      if (fase === 'fim') caixa(['FIM DE JOGO', `PONTOS ${P.pontos}`, P.novo ? 'NOVO RECORDE!' : `RECORDE ${recorde()}`, 'ENTER: DE NOVO']);
+    }
+    return {
+      nome: 'TAVINHO', curto: 'TAVINHO', icone: ['01110', '11111', '01010', '01110', '01010'],
+      recorde,
+      ajuda: [['← →', 'andar'], ['X', 'correr (segure)'], ['Espaço / ↑', 'pular (segure = mais alto)'], ['Enter', 'começar / pausar'], ['Esc', 'menu']],
+      abrir() { fase = 'pronto'; P = null; },
+      passo, desenhar,
+      tecla(a) {
+        if (a === 'ok' || (a === 'acao' && fase === 'pronto')) {
+          if (fase === 'pronto' || fase === 'fim') novo();
+          else if (fase === 'jogando') { fase = 'pausa'; bip(440); }
+          else if (fase === 'pausa') { fase = 'jogando'; bip(660); }
+        }
+      },
+      pausar() { if (fase === 'jogando') fase = 'pausa'; },
+    };
+  })();
+
+  // =====================================================================
+  //  Jogo 9: Tatu Turbo (corrida veloz com rampas; vire bola e derrube tudo)
+  // =====================================================================
+  const tatu = (() => {
+    const PX0 = 34;
+    const TATU = ['001111000', '011010100', '110101110', '111111111', '011111110', '010000010'];
+    const TATU2 = ['001111000', '011010100', '110101110', '111111111', '011111110', '001000100'];
+    const BOLA = ['0011100', '0110110', '1101011', '1010101', '1101011', '0110110', '0011100'];
+    const BOLA2 = ['0011100', '0101010', '1011101', '1110111', '1011101', '0101010', '0011100'];
+    const BESOURO = ['0011100', '0111110', '1101011', '1111111', '0101010'], BESOURO2 = ['0011100', '0111110', '1101011', '1111111', '1010101'];
+    const MOLA = ['11111', '01010', '10101', '11111'], MOLA_A = ['11111', '00000', '00000', '11111'];
+    const GEMA = ['010', '111', '010'];
+    const espelho = (s) => s.map((r) => [...r].reverse().join(''));
+    let fase = 'pronto', U = null;
+    const recorde = () => +ler(rk('fl-tatu-rec'), 0);
+    const total = () => U.pontos + Math.floor(U.max / 10);
+    const chaoEm = (x) => { const v = U.alt[Math.floor(x)]; return v == null ? null : v; };
+    const bate = (a, b) => a.x < b.x + b.w && a.x + a.w > b.x && a.y < b.y + b.h && a.y + a.h > b.y;
+    function plano(n) { const g = U.gen; for (let i = 0; i < n; i++) U.alt[g.x++] = g.h; }
+    function gerarAte(xmax) {
+      const g = U.gen;
+      while (g.x < xmax) {
+        const r = Math.random(), longe = g.x > 300;
+        if (longe && r < 0.15) {                                   // buraco
+          plano(10);
+          const w = Math.round(D3(12, 16, 22) + Math.min(10, g.x / 2500));
+          for (let i = 0; i < w; i++) U.alt[g.x++] = null;
+          plano(24);
+        } else if (r < 0.45) {                                     // rampa suave
+          const alvo = 34 + Math.floor(Math.random() * 28), h0 = g.h;
+          const len = Math.max(12, Math.round(Math.abs(alvo - h0) * (2.2 + Math.random() * 2)));
+          for (let i = 0; i < len; i++) U.alt[g.x++] = Math.round(h0 + (alvo - h0) * (0.5 - Math.cos(Math.PI * i / len) / 2));
+          g.h = alvo;
+        } else if (longe && r < 0.58) {                            // espinhos
+          plano(12); const w = 6 + 3 * Math.floor(Math.random() * D3(2, 3, 4));
+          U.objs.push({ tipo: 'espinho', x: g.x, w }); plano(w + 16);
+        } else if (longe && r < 0.68) {                            // mola e arco de gemas no alto
+          plano(10); U.objs.push({ tipo: 'mola', x: g.x, t: 0 });
+          for (let i = 0; i < 6; i++) U.objs.push({ tipo: 'gema', x: g.x + 16 + i * 9, y: Math.max(1, g.h - 24 - Math.round(Math.sin(i / 5 * Math.PI) * 12)) });
+          plano(70);
+        } else {                                                   // plano com gemas e besouros
+          const len = 40 + Math.floor(Math.random() * 40), x0 = g.x;
+          plano(len);
+          for (let i = 0; i < 5; i++) U.objs.push({ tipo: 'gema', x: x0 + 8 + i * 7, y: g.h - 9 });
+          if (longe && Math.random() < D3(0.35, 0.55, 0.8)) U.objs.push({ tipo: 'besouro', x: x0 + len - 10, vx: -0.3 * D3(0.7, 1, 1.4), morto: 0 });
+          if (longe && dif === 2 && Math.random() < 0.3) U.objs.push({ tipo: 'besouro', x: x0 + len - 24, vx: -0.4, morto: 0 });
+        }
+      }
+    }
+    function novo() {
+      U = { alt: [], objs: [], gen: { x: 0, h: 56 }, x: 20, y: 56, vx: 0, vy: 0, chao: true, bola: false, energia: 100, vidas: D3(5, 3, 2),
+            gemas: 0, pontos: 0, invul: 30, morto: 0, check: 20, pulou: true, rot: 0, max: 0 };
+      gerarAte(400); fase = 'jogando'; bip(660, 0.06); setTimeout(() => bip(990, 0.1), 80);
+    }
+    function fim() { fase = 'fim'; flash = 4; bip(150, 0.5, 'sawtooth'); U.novo = total() > recorde(); if (U.novo) guardar(rk('fl-tatu-rec'), total()); }
+    function cair() { if (U.morto) return; U.vidas--; U.morto = 1; U.vy = -3; U.vx = 0; flash = 3; bip(200, 0.15); setTimeout(() => bip(130, 0.35, 'sawtooth'), 150); }
+    function ferir() {
+      if (U.invul > 0 || U.morto) return;
+      U.energia -= D3(25, 34, 50); U.invul = 60; flash = 2; U.vx = -1.5; U.vy = -2.2; U.chao = false; U.bola = false; bip(220, 0.25, 'sawtooth', 0.04);
+      if (U.energia <= 0) { U.energia = 0; cair(); }
+    }
+    function renascer() {
+      if (U.vidas <= 0) return fim();
+      Object.assign(U, { x: U.check, y: chaoEm(U.check) ?? 50, vx: 0, vy: 0, chao: true, bola: false, energia: 100, invul: 60, morto: 0 });
+      U.objs = U.objs.filter((o) => o.tipo !== 'besouro' || Math.abs(o.x - U.check) > 60);
+    }
+    function passo() {
+      if (fase !== 'jogando') return;
+      gerarAte(U.x + 260);
+      if (U.morto) { U.morto++; U.vy += 0.25; U.y += U.vy; if (U.morto > 50) renascer(); return; }
+      if (U.invul > 0) U.invul--;
+      const pulo = teclas.has('acao') || teclas.has('cima'), vmax = D3(3.2, 3.6, 4.0);
+      if (U.chao) {
+        const incl = ((chaoEm(U.x + 2) ?? U.y) - (chaoEm(U.x - 2) ?? U.y)) / 4;   // positivo = descida
+        if (teclas.has('baixo') && Math.abs(U.vx) > 0.8) U.bola = true;
+        if (U.bola && Math.abs(U.vx) < 0.4) U.bola = false;
+        if (!U.bola) {
+          if (teclas.has('dir')) U.vx += U.vx < 0 ? 0.15 : 0.06;
+          else if (teclas.has('esq')) U.vx -= U.vx > 0 ? 0.15 : 0.06;
+          else U.vx *= 0.985;
+        } else U.vx *= 0.996;
+        U.vx += incl * (U.bola ? 0.18 : 0.1);
+        U.vx = Math.max(-2, Math.min(U.bola ? vmax + 1.2 : vmax, U.vx));
+        if (pulo && !U.pulou) { U.vy = -3.6 - Math.abs(U.vx) * 0.15; U.chao = false; U.pulou = true; bip(880, 0.05, 'square', 0.025); }
+      } else {
+        if (teclas.has('dir')) U.vx = Math.min(vmax, U.vx + 0.03);
+        if (teclas.has('esq')) U.vx -= 0.05;
+        U.vy = Math.min(4, U.vy + (pulo && U.vy < 0 ? 0.17 : 0.28));
+      }
+      if (!pulo) U.pulou = false;
+      const ax = U.x;
+      U.x = Math.max(0, U.x + U.vx);
+      if (U.chao) {
+        const gy = chaoEm(U.x);
+        if (gy == null) { U.chao = false; U.vy = 0; } else U.y = gy;
+      } else {
+        U.y += U.vy;
+        const gy = chaoEm(U.x);
+        if (gy != null) {
+          if (U.y >= gy && U.y - U.vy <= gy + 4) { U.y = gy; U.vy = 0; U.chao = true; U.pulou = pulo; U.bola = U.bola && teclas.has('baixo'); }
+          else if (U.y > gy + 4) { U.x = ax; U.vx = 0; }   // bateu na parede do buraco
+        }
+      }
+      if (U.y > LH + 12) { cair(); return; }
+      U.rot += U.vx; U.max = Math.max(U.max, U.x);
+      if (U.chao && U.x > U.check + 500) U.check = U.x;
+      // objetos
+      const atacando = U.bola || !U.chao, eu = { x: U.x - 3, y: U.y - 7, w: 7, h: 7 };
+      for (const o of U.objs) {
+        if (o.x < U.x - 140 || o.x > U.x + 140) continue;
+        if (o.tipo === 'gema') {
+          if (!o.fim && bate(eu, { x: o.x, y: o.y, w: 3, h: 3 })) { o.fim = true; U.gemas++; U.pontos += 10; U.energia = Math.min(100, U.energia + 4); bip(1600, 0.04, 'square', 0.02); }
+        } else if (o.tipo === 'besouro') {
+          if (o.morto) { o.morto++; continue; }
+          const gy = chaoEm(o.x + o.vx + 3);
+          if (gy == null) o.vx = -o.vx; else { o.x += o.vx; o.y = gy - 5; }
+          if (o.y != null && bate(eu, { x: o.x, y: o.y, w: 7, h: 5 })) {
+            if (atacando) { o.morto = 1; U.pontos += 100; if (!U.chao) U.vy = Math.min(U.vy, -2.4); bip(500, 0.08); setTimeout(() => bip(800, 0.06), 60); }
+            else ferir();
+          }
+        } else if (o.tipo === 'espinho') {
+          const gy = chaoEm(o.x); if (gy != null && bate(eu, { x: o.x, y: gy - 3, w: o.w, h: 3 })) ferir();
+        } else if (o.tipo === 'mola') {
+          if (o.t > 0) o.t--;
+          const gy = chaoEm(o.x);
+          if (gy != null && U.vy >= 0 && bate(eu, { x: o.x, y: gy - 4, w: 5, h: 4 })) { U.vy = -6.2; U.chao = false; U.pulou = true; o.t = 8; bip(400, 0.08); setTimeout(() => bip(900, 0.12), 70); }
+        }
+      }
+      U.objs = U.objs.filter((o) => !o.fim && !(o.morto > 20) && o.x > U.x - 200);
+    }
+    function desenhar() {
+      if (fase === 'pronto') {
+        for (let x = 0; x < LW; x++) { const y = 60 + Math.round(Math.sin((x + tick) * 0.05) * 3); pset(x, y); if ((x + tick) % 7 === 0) pset(x, y + 3); }
+        centro('TATU TURBO', 6, 2);
+        centro('CORRA E VIRE BOLA', 22); centro('PARA DERRUBAR TUDO', 29);
+        centro(`RECORDE ${recorde()}`, 39);
+        if (tick % 30 < 18) centro('ENTER PARA JOGAR', 48);
+        const tx = (tick * 2) % (LW + 20) - 10, ty = 60 + Math.round(Math.sin((tx + tick) * 0.05) * 3);
+        sprite(Math.floor(tick / 3) % 2 ? BOLA : BOLA2, tx, ty - 7);
+        return;
+      }
+      const cam = Math.round(U.x - PX0);
+      let ant = null;
+      for (let sx = 0; sx < LW; sx++) {
+        const gx = cam + sx, gy = U.alt[gx];
+        if (gy == null) { ant = null; continue; }
+        if (ant != null) for (let y = Math.min(ant, gy); y <= Math.max(ant, gy); y++) pset(sx, y); else pset(sx, gy);
+        for (let y = gy + 2; y < LH; y++) if (((Math.imul(gx, 73856093) ^ Math.imul(y, 19349663)) >>> 0) % 19 === 0) pset(sx, y);
+        ant = gy;
+      }
+      for (const o of U.objs) {
+        const sx = Math.round(o.x) - cam;
+        if (sx < -30 || sx > LW + 2) continue;
+        if (o.tipo === 'gema') { if (tick % 16 < 12) sprite(GEMA, sx, o.y); }
+        else if (o.tipo === 'besouro' && o.y != null) sprite(o.morto ? BESOURO.slice().reverse() : Math.floor(tick / 6) % 2 ? BESOURO : BESOURO2, sx, o.y + (o.morto ? Math.min(20, o.morto) : 0));
+        else if (o.tipo === 'espinho') { const gy = chaoEm(o.x); for (let k = 0; k + 2 < o.w + 1; k += 3) sprite(['010', '010', '111'], sx + k, gy - 3); }
+        else if (o.tipo === 'mola') sprite(o.t > 0 ? MOLA_A : MOLA, sx, chaoEm(o.x) - 4);
+      }
+      const px = Math.round(U.x) - cam;
+      if (U.morto) sprite(TATU.slice().reverse(), px - 4, Math.round(U.y) - 6);
+      else if (!(U.invul > 0 && tick % 4 < 2)) {
+        if (U.bola || !U.chao) { const s = Math.floor(U.rot / 4) % 2 ? BOLA : BOLA2; sprite(s, px - 3, Math.max(-6, Math.round(U.y) - 7)); }
+        else { const s = Math.abs(U.vx) > 0.1 && Math.floor(U.rot / 5) % 2 ? TATU2 : TATU; sprite(U.vx < -0.05 ? espelho(s) : s, px - 4, Math.round(U.y) - 6); }
+      }
+      if (U.y < -3 && !U.morto) sprite(['010', '111'], px - 1, 9);   // seta: o tatu está acima da tela
+      // placar
+      cheio(0, 0, LW, 7, 0);
+      sprite(GEMA, 1, 2); texto(String(U.gemas), 6, 1);
+      rect(22, 1, 30, 5); cheio(23, 2, Math.round(28 * U.energia / 100), 3);
+      for (let i = 0; i < Math.min(5, U.vidas); i++) sprite(['110', '111', '101'], 56 + i * 5, 2);
+      const p = String(total()).padStart(5, '0'); texto(p, LW - larg(p) - 1, 1);
+      if (fase === 'pausa') caixa(['PAUSA', 'ENTER CONTINUA']);
+      if (fase === 'fim') caixa(['FIM DE JOGO', `PONTOS ${total()}`, U.novo ? 'NOVO RECORDE!' : `RECORDE ${recorde()}`, 'ENTER: DE NOVO']);
+    }
+    return {
+      nome: 'TATU TURBO', curto: 'TATU', icone: ['01110', '11011', '10101', '11011', '01110'],
+      recorde,
+      ajuda: [['→ ←', 'acelerar / frear'], ['↓', 'virar bola (correndo)'], ['Espaço / ↑', 'pular'], ['Enter', 'começar / pausar'], ['Esc', 'menu']],
+      abrir() { fase = 'pronto'; U = null; },
+      passo, desenhar,
+      tecla(a) {
+        if (a === 'ok' || (a === 'acao' && fase === 'pronto')) {
+          if (fase === 'pronto' || fase === 'fim') novo();
+          else if (fase === 'jogando') { fase = 'pausa'; bip(440); }
+          else if (fase === 'pausa') { fase = 'jogando'; bip(660); }
+        }
+      },
+      pausar() { if (fase === 'jogando') fase = 'pausa'; },
+    };
+  })();
+
+  // =====================================================================
   //  Menu e laço principal
   // =====================================================================
-  const JOGOS = [cobra, patrulha, blocos, corrida, rio, dino];
+  const JOGOS = [cobra, patrulha, blocos, corrida, rio, dino, caixotes, tavinho, tatu];
   let atual = null, sel = +ler('fl-sel', 0) % JOGOS.length;
-  const AJUDA_MENU = [['setas', 'escolher'], ['Enter', 'jogar'], ['1 a 6', 'atalho'], ['M', 'som'], ['Esc', 'volta ao menu']];
+  const AJUDA_MENU = [['setas', 'escolher'], ['Enter', 'jogar'], ['1 a 9', 'atalho'], ['+ −', 'dificuldade'], ['M', 'som'], ['Esc', 'volta ao menu']];
+  const NOME_DIF = ['Fácil', 'Normal', 'Difícil'];
   function mostrarAjuda(lista) {
     const el = document.getElementById('ajuda'); el.replaceChildren();
     for (const [k, d] of [...lista, ['M', somLigado ? 'som ligado' : 'som desligado']].filter((x, i, a) => a.findIndex((y) => y[0] === x[0]) === i)) {
       const s = document.createElement('span'); const kb = document.createElement('kbd'); kb.textContent = k; s.append(kb, ' ' + d); el.append(s);
     }
+    const s = document.createElement('span'); s.textContent = `Dificuldade: ${NOME_DIF[dif]}`; el.append(s);
+  }
+  function mudarDif(passo) {
+    dif = (dif + passo + 3) % 3; guardar('fl-dif', dif); mostrarAjuda(AJUDA_MENU);
+    bip([660, 880, 1100][dif], 0.05);
   }
   function entrar(i) { sel = i; guardar('fl-sel', i); atual = JOGOS[i]; atual.abrir(); mostrarAjuda(atual.ajuda); bip(990, 0.05); }
   function voltar() { if (atual && atual.pausar) atual.pausar(); if (atual && atual.sair) atual.sair(); noite = false; atual = null; teclas.clear(); mostrarAjuda(AJUDA_MENU); bip(500, 0.05); }
   function desenharMenu() {
-    centro('FLIPERAMA', 2, 2);
-    for (let x = 6; x < LW - 6; x++) if (x % 2) pset(x, 14);
+    centro('TAVAO OLD GAMES', 1);
+    for (let x = 6; x < LW - 6; x++) if (x % 2) pset(x, 8);
     JOGOS.forEach((j, i) => {
       const col = i % 2, lin = Math.floor(i / 2);
-      const x = 2 + col * 59, y = 20 + lin * 12, ativo = i === sel;
-      if (ativo) rect(x, y - 3, 57, 11);
+      const x = 2 + col * 59, y = 11 + lin * 9, ativo = i === sel;
+      if (ativo) rect(x, y - 1, 57, 9);
       sprite(j.icone, x + 3, y);
-      texto(j.curto || j.nome, x + 12, y);
+      texto(j.curto || j.nome, x + 12, y + 1);
     });
     const j = JOGOS[sel];
-    centro(j.nome, 57);
-    centro(`RECORDE ${j.recorde()}`, 65);
+    centro(`RECORDE ${j.recorde()}`, 58);
+    centro(`< ${DIFS[dif]} >`, 66);
   }
   // ---------- abertura "TAVÃO OLD GAMES" ----------
   let abertura = 0; const FIM_ABERTURA = 120; // 4 s a 30 quadros/s
@@ -1063,7 +1663,7 @@
     ArrowUp: 'cima', ArrowDown: 'baixo', ArrowLeft: 'esq', ArrowRight: 'dir', w: 'cima', s: 'baixo', a: 'esq', d: 'dir',
     ' ': 'acao', z: 'acao', j: 'acao', x: 'acao2', b: 'acao2', Shift: 'acao2', k: 'acao2',
     Enter: 'ok', p: 'ok', Escape: 'voltar', Backspace: 'voltar', m: 'som',
-    '+': 'mais', '=': 'mais', '-': 'menos', _: 'menos', '1': 'n1', '2': 'n2', '3': 'n3', '4': 'n4', '5': 'n5', '6': 'n6',
+    '+': 'mais', '=': 'mais', '-': 'menos', _: 'menos', '1': 'n1', '2': 'n2', '3': 'n3', '4': 'n4', '5': 'n5', '6': 'n6', '7': 'n7', '8': 'n8', '9': 'n9',
   };
   const SEGURAVEIS = new Set(['cima', 'baixo', 'esq', 'dir', 'acao', 'acao2']);
   document.addEventListener('keydown', (e) => {
@@ -1077,8 +1677,14 @@
     if (a === 'som') { somLigado = !somLigado; guardar('fl-som', somLigado ? 1 : 0); bip(990, 0.04); mostrarAjuda(atual ? atual.ajuda : AJUDA_MENU); return; }
     if (a === 'voltar') { if (atual) voltar(); return; }
     if (atual) { atual.tecla(a); return; }
-    if (a === 'cima' || a === 'baixo') { sel = (sel + (a === 'cima' ? -2 : 2) + JOGOS.length) % JOGOS.length; bip(1100, 0.02); }
-    else if (a === 'esq' || a === 'dir') { sel = sel ^ 1; bip(1100, 0.02); }
+    if (a === 'cima' || a === 'baixo') {
+      let n = sel + (a === 'cima' ? -2 : 2);
+      if (n < 0) n = sel + 2 * Math.floor((JOGOS.length - 1 - sel) / 2);   // do topo vai para o fim da coluna
+      else if (n >= JOGOS.length) n = sel % 2;                              // do fim volta ao topo
+      sel = n; bip(1100, 0.02);
+    }
+    else if (a === 'esq' || a === 'dir') { if ((sel ^ 1) < JOGOS.length) sel = sel ^ 1; bip(1100, 0.02); }
+    else if (a === 'mais' || a === 'menos' || a === 'acao2') mudarDif(a === 'menos' ? -1 : 1);
     else if (a === 'ok' || a === 'acao') entrar(sel);
     else if (a[0] === 'n') entrar(+a[1] - 1);
   });
